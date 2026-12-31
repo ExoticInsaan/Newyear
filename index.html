@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Our New Year Park</title>
+<meta name="claude:search" content="A walkable 3D night park made as a New Year greeting. Roam among flower beds, lamps and string lights under a moonlit sky, using touch or keyboard.">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@1,500&display=swap" rel="stylesheet">
+<style>
+:root{box-sizing:border-box;color-scheme:dark;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+html,body{margin:0;height:100%;overflow:hidden;background:#0c1238}
+canvas{position:fixed;inset:0;touch-action:none}
+h1{position:fixed;top:env(safe-area-inset-top,0);left:0;right:0;margin:0;padding:20px;text-align:center;color:#fff3e6;font:italic 500 30px 'Cormorant Garamond',serif;text-shadow:0 2px 12px #000;pointer-events:none}
+p{position:fixed;bottom:env(safe-area-inset-bottom,0);right:0;margin:0;padding:18px;color:#cfd3ff;font:14px system-ui;pointer-events:none;max-width:45%;text-align:right}
+#pad{position:fixed;left:24px;bottom:calc(24px + env(safe-area-inset-bottom,0px));width:110px;height:110px;border-radius:50%;border:2px solid #fff6;background:#fff1;touch-action:none}
+#nub{position:absolute;left:33px;top:33px;width:44px;height:44px;border-radius:50%;background:#ffd9e2cc}
+</style>
+</head>
+<body>
+<h1>A walk into the new year</h1>
+<p>Left circle to walk, drag the screen to look. Keyboard: W A S D.</p>
+<div id="pad"><div id="nub"></div></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const R=new THREE.WebGLRenderer({antialias:true});
+R.setPixelRatio(Math.min(devicePixelRatio,1.75));
+R.toneMapping=THREE.ACESFilmicToneMapping;R.outputEncoding=THREE.sRGBEncoding;
+document.body.prepend(R.domElement);
+const S=new THREE.Scene();S.background=new THREE.Color(0x0c1238);S.fog=new THREE.FogExp2(0x0c1238,.017);
+const C=new THREE.PerspectiveCamera(65,1,.1,400);C.rotation.order='YXZ';C.position.set(0,2,24);
+function size(){R.setSize(innerWidth,innerHeight);C.aspect=innerWidth/innerHeight;C.updateProjectionMatrix()}
+size();addEventListener('resize',size);
+S.add(new THREE.HemisphereLight(0x8a9cff,0x1c2a18,.75));
+const moonLight=new THREE.DirectionalLight(0xbfd0ff,.6);moonLight.position.set(-30,50,-40);S.add(moonLight);
+const rand=(a,b)=>a+Math.random()*(b-a);
+const mat=(c,o={})=>new THREE.MeshStandardMaterial({color:c,roughness:.85,...o});
+function mesh(g,m,x,y,z){const o=new THREE.Mesh(g,m);o.position.set(x,y,z);S.add(o);return o}
+
+// soft glow sprite
+const cv=document.createElement('canvas');cv.width=cv.height=64;
+const cx=cv.getContext('2d'),gr=cx.createRadialGradient(32,32,0,32,32,32);
+gr.addColorStop(0,'#fff');gr.addColorStop(.25,'#fff8');gr.addColorStop(1,'#fff0');cx.fillStyle=gr;cx.fillRect(0,0,64,64);
+const glowTex=new THREE.CanvasTexture(cv);
+function glow(x,y,z,s,c){const g=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,color:c,blending:THREE.AdditiveBlending,depthWrite:false,fog:false}));g.position.set(x,y,z);g.scale.set(s,s,1);S.add(g)}
+
+// ground, stone paths, centre plaza
+mesh(new THREE.CircleGeometry(60,64),mat(0x1d3a22),0,0,0).rotation.x=-Math.PI/2;
+const stones=[];
+for(let z=-28;z<=28;z+=1.2)for(let x=-1.8;x<=1.8;x+=1.2){stones.push([x,z]);if(Math.abs(z)>2)stones.push([z,x])}
+for(let r=3;r<8;r+=1.2)for(let a=0;a<6.28;a+=1.2/r)stones.push([Math.cos(a)*r,Math.sin(a)*r]);
+const D=new THREE.Object3D(),col=new THREE.Color();
+function scatter(geo,m,list,place){const im=new THREE.InstancedMesh(geo,m,list.length);list.forEach((p,i)=>{const c=place(p,D);D.updateMatrix();im.setMatrixAt(i,D.matrix);im.setColorAt(i,col.set(c))});S.add(im)}
+scatter(new THREE.BoxGeometry(1.08,.08,1.08),mat(0xffffff),stones,([x,z],d)=>{d.position.set(x,.03+rand(0,.02),z);return [0x8d8794,0x7c7788,0x9a93a0][Math.random()*3|0]});
+
+// flower beds: leaves + blooms
+const flowers=[];
+[[12,12],[-12,12],[12,-12],[-12,-12],[5.5,19],[-5.5,19],[5.5,-19],[-5.5,-19],[19,6],[-19,6],[19,-6],[-19,-6]].forEach(([bx,bz])=>{
+ const hue=[0xe0294f,0xff86a8,0xfff4f0,0xb99cff][Math.random()*4|0];
+ for(let i=0;i<170;i++){const a=rand(0,6.28),r=Math.sqrt(Math.random())*3;flowers.push([bx+Math.cos(a)*r,bz+Math.sin(a)*r,.35+(3-r)*.18*Math.random(),Math.random()<.8?hue:0xffffff])}});
+scatter(new THREE.IcosahedronGeometry(.3,0),mat(0xffffff),flowers,([x,z],d)=>{d.position.set(x,.18,z);d.scale.set(1,.7,1);d.rotation.set(0,rand(0,6),0);return 0x2f6b35});
+const bloom=new THREE.SphereGeometry(.17,10,6),bp=bloom.attributes.position;
+for(let i=0;i<bp.count;i++){const x=bp.getX(i),z=bp.getZ(i),k=1+.28*Math.cos(6*Math.atan2(z,x));bp.setXYZ(i,x*k,bp.getY(i)*.45,z*k)}
+bloom.computeVertexNormals();
+scatter(bloom,mat(0xffffff,{emissive:0x26101a}),flowers,([x,z,y,c],d)=>{d.position.set(x,y,z);d.scale.setScalar(rand(.7,1.25));d.rotation.set(rand(-.4,.4),rand(0,6),rand(-.4,.4));return c});
+
+// lamps
+const iron=mat(0x1b1b24,{metalness:.7,roughness:.4}),lit=new THREE.MeshBasicMaterial({color:0xffe3ab});
+[[3.5,9],[-3.5,9],[3.5,-9],[-3.5,-9],[9,3.5],[-9,3.5],[9,-3.5],[-9,-3.5],[3.5,23],[-3.5,23]].forEach(([x,z],i)=>{
+ mesh(new THREE.CylinderGeometry(.07,.13,3.6,10),iron,x,1.8,z);
+ mesh(new THREE.SphereGeometry(.28,16,12),lit,x,3.8,z);glow(x,3.8,z,2.6,0xffb860);
+ if(i<8){const l=new THREE.PointLight(0xffb45a,.9,13,2);l.position.set(x,3.6,z);S.add(l)}});
+
+// string lights around the park
+for(let i=0;i<16;i++){const a=i/16*6.283,b=(i+1)/16*6.283,A=new THREE.Vector3(Math.cos(a)*26,5,Math.sin(a)*26),B=new THREE.Vector3(Math.cos(b)*26,5,Math.sin(b)*26);
+ mesh(new THREE.CylinderGeometry(.08,.12,5,8),iron,A.x,2.5,A.z);
+ for(let j=1;j<9;j++){const t=j/9,p=A.clone().lerp(B,t);glow(p.x,5-Math.sin(t*Math.PI)*1.1,p.z,.7,0xffd58a)}}
+
+// trees
+const trees=[];for(let i=0;i<70;i++){const a=rand(0,6.28),r=rand(32,52);trees.push([Math.cos(a)*r,Math.sin(a)*r,rand(2.2,4)])}
+scatter(new THREE.CylinderGeometry(.25,.4,4,7),mat(0xffffff),trees,([x,z],d)=>{d.position.set(x,2,z);d.scale.setScalar(1);d.rotation.set(0,0,0);return 0x3a2a22});
+scatter(new THREE.IcosahedronGeometry(1,1),mat(0xffffff),trees,([x,z,s],d)=>{d.position.set(x,4+s*.6,z);d.scale.set(s,s*1.15,s);return [0x17402c,0x1e4a30,0x14352b][Math.random()*3|0]});
+
+// moon and stars
+mesh(new THREE.SphereGeometry(7,32,24),new THREE.MeshBasicMaterial({color:0xfff6dc,fog:false}),-55,75,-160);glow(-55,75,-160,48,0x8fa4ff);
+const st=[];for(let i=0;i<900;i++){const a=rand(0,6.28),e=rand(.06,1.5);st.push(200*Math.cos(e)*Math.cos(a),200*Math.sin(e),200*Math.cos(e)*Math.sin(a))}
+const sg=new THREE.BufferGeometry();sg.setAttribute('position',new THREE.Float32BufferAttribute(st,3));
+S.add(new THREE.Points(sg,new THREE.PointsMaterial({size:1.6,sizeAttenuation:false,fog:false})));
+
+// falling petals
+const pt=[];for(let i=0;i<300;i++)pt.push(rand(-25,25),rand(0,12),rand(-25,25));
+const pg=new THREE.BufferGeometry();pg.setAttribute('position',new THREE.Float32BufferAttribute(pt,3));
+S.add(new THREE.Points(pg,new THREE.PointsMaterial({size:.14,color:0xffa6bd})));
+
+// photo frames: put each picture in src, edit its caption
+const PHOTOS=[
+ {src:'',text:'Where our story began'},
+ {src:'',text:'My favourite smile'},
+ {src:'',text:'The day I did not want to end'},
+ {src:'',text:'You, being you'},
+ {src:'',text:'Us, laughing at nothing'},
+ {src:'',text:'My safe place'},
+ {src:'',text:'Still my favourite part'},
+ {src:'',text:'Here is to many more'}];
+function slot(n){const c=document.createElement('canvas');c.width=480;c.height=600;const g=c.getContext('2d');g.fillStyle='#f6e7e4';g.fillRect(0,0,480,600);g.strokeStyle='#c98a96';g.lineWidth=4;g.setLineDash([16,12]);g.strokeRect(30,30,420,540);g.fillStyle='#8c3f55';g.textAlign='center';g.font='italic 56px Georgia';g.fillText('Photo '+n,240,290);g.font='28px Georgia';g.fillText('your picture goes here',240,345);return c}
+const frames=[],border=[],UP=new THREE.Vector3(0,1,0);
+PHOTOS.forEach((ph,i)=>{
+ const a=Math.PI/8+i*Math.PI/4,x=Math.sin(a)*15,z=-Math.cos(a)*15,ry=Math.atan2(-x,-z);
+ const g=new THREE.Group();g.position.set(x,0,z);g.rotation.y=ry;S.add(g);
+ const add=(geo,m,px,py,pz)=>{const o=new THREE.Mesh(geo,m);o.position.set(px,py,pz);g.add(o)};
+ const tex=new THREE.CanvasTexture(slot(i+1));tex.encoding=THREE.sRGBEncoding;
+ add(new THREE.PlaneGeometry(2.4,3),new THREE.MeshBasicMaterial({map:tex,toneMapped:false,fog:false}),0,2.9,.09);
+ add(new THREE.BoxGeometry(2.7,3.3,.14),mat(0xf3d9c4),0,2.9,0);
+ for(const s of[-1,1])add(new THREE.CylinderGeometry(.07,.09,1.4,8),iron,s,.7,0);
+ if(ph.src){const im=new Image();im.onload=()=>{const c=tex.image,k=Math.max(480/im.width,600/im.height);c.getContext('2d').drawImage(im,(480-im.width*k)/2,(600-im.height*k)/2,im.width*k,im.height*k);tex.needsUpdate=true};im.src=ph.src}
+ const hue=[0xe0294f,0xff86a8,0xfff4f0][i%3];
+ for(let j=0;j<150;j++){const t=Math.random()*12;let u,v;if(t<2.7){u=t-1.35;v=1.68}else if(t<6){u=1.38;v=t-4.35}else if(t<8.7){u=t-7.35;v=-1.68}else{u=-1.38;v=t-10.35}
+  const p=new THREE.Vector3(u+rand(-.15,.15),2.9+v+rand(-.15,.15),.14).applyAxisAngle(UP,ry);border.push([x+p.x,p.y,z+p.z,ry,Math.random()<.75?hue:0xffc9d6])}
+ glow(x*.93,4.9,z*.93,1.6,0xffd0a0);
+ frames.push({x,z,text:ph.text});
+});
+scatter(bloom,mat(0xffffff,{emissive:0x33141f}),border,([x,y,z,ry,c],d)=>{d.position.set(x,y,z);d.rotation.set(Math.PI/2,0,-ry,'YXZ');d.rotation.set(Math.PI/2,ry,0,'YXZ');d.scale.setScalar(rand(.8,1.3));return c});
+const cap=document.createElement('div');cap.style.cssText="position:fixed;left:16px;right:16px;bottom:calc(150px + env(safe-area-inset-bottom,0px));text-align:center;color:#fff3e6;font:italic 500 26px 'Cormorant Garamond',serif;text-shadow:0 2px 10px #000;pointer-events:none";document.body.appendChild(cap);
+
+// controls
+const keys={},joy={x:0,y:0},pad=document.getElementById('pad'),nub=document.getElementById('nub');
+addEventListener('keydown',e=>keys[e.code]=1);addEventListener('keyup',e=>keys[e.code]=0);addEventListener('blur',()=>{for(const k in keys)keys[k]=0});
+function move(e){const r=pad.getBoundingClientRect();let x=(e.clientX-r.left-55)/45,y=(e.clientY-r.top-55)/45,l=Math.max(1,Math.hypot(x,y));joy.x=x/l;joy.y=y/l;nub.style.transform=`translate(${joy.x*33}px,${joy.y*33}px)`}
+pad.onpointerdown=e=>{pad.setPointerCapture(e.pointerId);move(e)};
+pad.onpointermove=e=>{if(pad.hasPointerCapture(e.pointerId))move(e)};
+pad.onpointerup=pad.onpointercancel=()=>{joy.x=joy.y=0;nub.style.transform=''};
+let drag=null;const el=R.domElement;
+el.onpointerdown=e=>{drag={id:e.pointerId,x:e.clientX,y:e.clientY};el.setPointerCapture(e.pointerId)};
+el.onpointermove=e=>{if(!drag||e.pointerId!==drag.id)return;C.rotation.y+=(e.clientX-drag.x)*.005;C.rotation.x=Math.max(-.6,Math.min(.8,C.rotation.x+(e.clientY-drag.y)*.004));drag.x=e.clientX;drag.y=e.clientY};
+el.onpointerup=el.onpointercancel=()=>drag=null;
+
+const clock=new THREE.Clock();
+(function loop(){
+ requestAnimationFrame(loop);const dt=Math.min(clock.getDelta(),.05);
+ const f=(keys.KeyW||keys.ArrowUp?1:0)-(keys.KeyS||keys.ArrowDown?1:0)-joy.y;
+ const s=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0)+joy.x;
+ const y=C.rotation.y;
+ C.position.x+=(-Math.sin(y)*f+Math.cos(y)*s)*6*dt;
+ C.position.z+=(-Math.cos(y)*f-Math.sin(y)*s)*6*dt;
+ const d=Math.hypot(C.position.x,C.position.z);if(d>28){C.position.x*=28/d;C.position.z*=28/d}
+ const p=pg.attributes.position;for(let i=0;i<p.count;i++){let h=p.getY(i)-dt*.6;p.setY(i,h<0?12:h)}p.needsUpdate=true;
+ const near=frames.find(q=>Math.hypot(C.position.x-q.x,C.position.z-q.z)<7);
+ cap.textContent=near?near.text:'';
+ R.render(S,C);
+})();
+</script>
+</body>
+</html>
