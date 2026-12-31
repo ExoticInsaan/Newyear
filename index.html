@@ -401,6 +401,10 @@ bar.style.flexWrap='wrap';
 const wish=document.createElement('button');wish.textContent='Open your wish';wish.style.cssText=bar.firstChild.style.cssText+';background:#c4183c';
 wish.onclick=()=>{party=true;start('Hug');pitch=.05;sign.rotation.y=yaw;sign.position.set(M.x-Math.sin(yaw)*3,-2,M.z-Math.cos(yaw)*3);sign.material.color.set(0xffffff);works.forEach((w,i)=>{w.t=2.5;w.wait=i*.3});card.style.display='block';music()};bar.appendChild(wish);
 
+let zoom=false;
+const peek=document.createElement('button');peek.textContent='Close-up';peek.style.cssText=bar.firstChild.style.cssText;
+peek.onclick=()=>{zoom=!zoom;peek.textContent=zoom?'Wide view':'Close-up';if(zoom)pitch=.1};bar.appendChild(peek);
+
 for(const g of Object.values(glows))cloud(g.p,{size:g.s,color:g.c,fog:false});
 
 // controls
