@@ -55,27 +55,75 @@ function cloud(p,o){const g=new THREE.BufferGeometry();g.setAttribute('position'
 
 // ground, stone paths, centre plaza
 {const g=new THREE.PlaneGeometry(130,130,150,150);g.rotateX(-Math.PI/2);const p=g.attributes.position,c=[],base=new THREE.Color(0x26452c);for(let i=0;i<p.count;i++){const l=light(p.getX(i),0,p.getZ(i)).multiply(base);c.push(l.r,l.g,l.b)}g.setAttribute('color',new THREE.Float32BufferAttribute(c,3));mesh(g,new THREE.MeshBasicMaterial({vertexColors:true}),0,0,0)}
-const stones=[];
-for(let z=-28;z<=28;z+=1.2)for(let x=-1.8;x<=1.8;x+=1.2){stones.push([x,z]);if(Math.abs(z)>2)stones.push([z,x])}
-for(let r=3;r<8;r+=1.2)for(let a=0;a<6.28;a+=1.2/r)stones.push([Math.cos(a)*r,Math.sin(a)*r]);
 const D=new THREE.Object3D(),col=new THREE.Color();
 function scatter(geo,m,list,place,bake){const im=new THREE.InstancedMesh(geo,m,list.length);list.forEach((p,i)=>{const c=place(p,D);D.updateMatrix();im.setMatrixAt(i,D.matrix);col.set(c);if(bake)col.multiply(light(D.position.x,D.position.y,D.position.z));im.setColorAt(i,col)});S.add(im);return im}
 const flat=()=>new THREE.MeshBasicMaterial();
-scatter(new THREE.BoxGeometry(1.08,.08,1.08),flat(),stones,([x,z],d)=>{d.position.set(x,.03+rand(0,.02),z);return [0x8d8794,0x7c7788,0x9a93a0][Math.random()*3|0]},true);
 
-// flower beds: leaves + blooms
+// flower beds: roses, daisies, tulips and blossom sprays on leafy stems, in drifts of colour
+// builds one mesh from triangles; shade is brightness per vertex
+function builder(){const p=[],c=[];const tri=(a,b,d,ka,kb,kd)=>{p.push(...a,...b,...d);for(const k of[ka,kb,kd])c.push(...(k.length?k:[k,k,k]))};
+ // a cupped petal: angle, base radius, base height, length, width, rise, curl at the tip
+ const petal=(a,r,y,len,w,rise,curl,k0,k1)=>{const ca=Math.cos(a),sa=Math.sin(a),v=(t,s)=>{const d=r+len*t,o=s*w*Math.sin(Math.PI*(.18+t*.72)),h=y+rise*t+curl*t*t*t+Math.abs(s)*w*.35;return[ca*d-sa*o,h,sa*d+ca*o]},k=t=>k0+(k1-k0)*t;
+  for(const[t0,t1]of[[0,.55],[.55,1]])for(const[s0,s1]of[[-1,0],[0,1]]){tri(v(t0,s0),v(t1,s0),v(t1,s1),k(t0),k(t1),k(t1));tri(v(t0,s0),v(t1,s1),v(t0,s1),k(t0),k(t1),k(t0))}};
+ const geo=()=>{const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));g.setAttribute('color',new THREE.Float32BufferAttribute(c,3));return g};
+ return{tri,petal,geo}}
+function rose(){const b=builder();for(const[n,r,y,len,w,rise,curl,k0,k1,o]of[[6,.03,0,.13,.085,.04,.03,.42,1.05,0],[5,.02,.02,.09,.07,.08,.02,.5,1.2,.5],[4,.008,.04,.05,.05,.09,-.01,.38,1,.2]])for(let i=0;i<n;i++)b.petal(o+i*6.283/n,r,y,len,w,rise,curl,k0,k1);return b.geo()}
+function daisy(){const b=builder();for(let i=0;i<13;i++)b.petal(i*6.283/13,.035,.02,.14,.028,.02,i%2*.02,.75,1.15);
+ for(let i=0;i<8;i++){const a=i*.785,n=a+.785,q=[1.3,.75,.05];b.tri([0,.065,0],[Math.cos(n)*.05,.03,Math.sin(n)*.05],[Math.cos(a)*.05,.03,Math.sin(a)*.05],q,q,q)}return b.geo()}
+function tulip(){const b=builder();for(let i=0;i<6;i++)b.petal(i*1.047,.015+i%2*.012,-.05,.075,.065,.19,-.02,.45,1.15);return b.geo()}
+function spray(){const b=builder();for(const[x,y,z]of[[0,.05,0],[.1,0,.03],[-.08,.01,.07],[-.04,-.01,-.1],[.07,.02,-.07]])for(let i=0;i<5;i++){const a=i*1.257+x*9,v=(d,t)=>[x+Math.cos(a+t)*d,y+d*.3,z+Math.sin(a+t)*d];b.tri([x,y,z],v(.065,-.5),v(.065,.5),.55,1.1,1.1)}return b.geo()}
+// foliage: three stems with curved leaves, one unit tall
+function plant(){const b=builder();for(let s=0;s<3;s++){const a=s*2.1,x=Math.cos(a)*.07,z=Math.sin(a)*.07,h=s?.75:1;b.tri([x-.012,0,z],[x+.012,0,z],[x*.3,h,z*.3],.5,.5,1)}
+ for(let i=0;i<9;i++)b.petal(i*2.4,.02,.04+i%3*.14,.19+i%2*.07,.05,.2,-.11,.45,1.15);return b.geo()}
+const bloom=rose();bloom.scale(1.15,1.15,1.15);const petal=()=>new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide});
 const flowers=[];
-[[12,12],[-12,12],[12,-12],[-12,-12],[5.5,19],[-5.5,19],[5.5,-19],[-5.5,-19],[19,6],[-19,6],[19,-6],[-19,-6]].forEach(([bx,bz])=>{
- const hue=[0xe0294f,0xff86a8,0xfff4f0,0xb99cff][Math.random()*4|0];
- for(let i=0;i<110;i++){const a=rand(0,6.28),r=Math.sqrt(Math.random())*3;flowers.push([bx+Math.cos(a)*r,bz+Math.sin(a)*r,.35+(3-r)*.18*Math.random(),Math.random()<.8?hue:0xffffff])}});
-const HUES=[0xff2d55,0xff7ab0,0xffc21a,0xb46bff,0xff6a2b,0xfff1ea,0x4f8dff];
-for(const side of[-1,1])for(const end of[-1,1])for(const turn of[0,1])for(let i=0;i<340;i++){const u=side*rand(2.3,4.8),v=end*rand(8,27),h=HUES[(Math.abs(v)/2.2+Math.random()*2|0)%7];flowers.push(turn?[v,u,rand(.28,.65),h]:[u,v,rand(.28,.65),h])}
-scatter(new THREE.IcosahedronGeometry(.3,0),flat(),flowers,([x,z],d)=>{d.position.set(x,.18,z);d.scale.set(1,.7,1);d.rotation.set(0,rand(0,6),0);return 0x2f6b35},true);
-const bloom=new THREE.SphereGeometry(.17,12,5),bp=bloom.attributes.position;
-for(let i=0;i<bp.count;i++){const x=bp.getX(i),z=bp.getZ(i),k=1+.28*Math.cos(6*Math.atan2(z,x));bp.setXYZ(i,x*k,bp.getY(i)*.45,z*k)}
-{const c=[];for(let i=0;i<bp.count;i++){const k=Math.hypot(bp.getX(i),bp.getZ(i))<.05?1.3:.55+.45*Math.max(0,bp.getY(i)/.077)+.25;c.push(k,k,k)}bloom.setAttribute('color',new THREE.Float32BufferAttribute(c,3))}
-const petal=()=>new THREE.MeshBasicMaterial({vertexColors:true});
-scatter(bloom,petal(),flowers,([x,z,y,c],d)=>{d.position.set(x,y,z);d.scale.setScalar(rand(.7,1.25));d.rotation.set(rand(-.4,.4),rand(0,6),rand(-.4,.4));return c},true);
+const KINDS=[[rose(),[0xe4123f,0xff5c8a,0xfff0ec,0xb3002d,0xffa38a]],[daisy(),[0xfff8ee,0xfff8ee,0xffb3d1,0xffd23a]],[tulip(),[0xff2d55,0xff8a1f,0xffcc22,0xa64dff,0xff6fae]],[spray(),[0x6f8cff,0xc79bff,0xffffff,0xff85b5]]];
+function bloomAt(x,z,y){
+ // neighbours share a kind and colour, with a few strays
+ const n=Math.sin(x*.9+Math.sin(z*.7)*2)+Math.sin(z*1.1+x*.4),m=Math.sin(x*1.7-z*.8)+Math.sin(z*.5+x*1.3);
+ const k=Math.random()<.12?Math.random()*4|0:Math.min(3,(n+2)|0),h=KINDS[k][1];
+ flowers.push([x,z,y,h[Math.random()<.1?Math.random()*h.length|0:Math.min(h.length-1,(m+2)/4*h.length|0)],k])}
+[[12,12],[-12,12],[12,-12],[-12,-12],[5.8,19],[-5.8,19],[5.8,-19],[-5.8,-19],[19,6],[-19,6],[19,-6],[-19,-6]].forEach(([bx,bz])=>{
+ for(let i=0;i<230;i++){const a=i*2.4+rand(-.2,.2),r=Math.sqrt(i/230)*3.1;bloomAt(bx+Math.cos(a)*r,bz+Math.sin(a)*r,.3+(1-r/3.1)*.65+rand(-.08,.14))}});
+// borders: low at the path edge, taller behind
+for(const side of[-1,1])for(const end of[-1,1])for(const turn of[0,1])for(let a=2.45;a<5.3;a+=.31)for(let c=7.6;c<27;c+=.34){const u=side*(a+rand(-.14,.14)),v=end*(c+rand(-.15,.15)),y=.18+(a-2.45)*.17+rand(0,.2);turn?bloomAt(v,u,y):bloomAt(u,v,y)}
+// one instanced mesh per patch of ground, so the phone skips what is off screen
+function patches(geo,list,place){const cells={};for(const q of list)(cells[Math.floor(q[0]/10)+'_'+Math.floor(q[1]/10)]||(cells[Math.floor(q[0]/10)+'_'+Math.floor(q[1]/10)]=[])).push(q);
+ const m=new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide});
+ for(const k in cells){const[i,j]=k.split('_').map(Number),g=geo.clone();g.boundingSphere=new THREE.Sphere(new THREE.Vector3(i*10+5,.5,j*10+5),8.5);
+  const im=scatter(g,m,cells[k],place,false);im.frustumCulled=true}}
+const tint=(c,x,y,z,k)=>{const l=light(x,y,z);return new THREE.Color(c).convertSRGBToLinear().multiply(new THREE.Color(.12+l.r*k,.13+l.g*k,.2+l.b*k))};
+// cobbled walks: two straight avenues, a round plaza and a winding ring path
+const HALF=2.3,PLAZA=8,ringR=a=>12+.7*Math.sin(a*4);
+const onRing=(x,z,w)=>Math.abs(Math.hypot(x,z)-ringR(Math.atan2(z,x)))<w;
+const onPath=(x,z,w=0)=>Math.hypot(x,z)<PLAZA+w||(Math.min(Math.abs(x),Math.abs(z))<HALF+w&&Math.max(Math.abs(x),Math.abs(z))<28.3)||onRing(x,z,1.15+w);
+{ // bedding under the stones
+ const b=builder(),s=.4,base=new THREE.Color(0x3b3236),k=(x,z)=>{const l=light(x,0,z).multiply(base);return[l.r,l.g,l.b]};
+ for(let x=-28.4;x<28.4;x+=s)for(let z=-28.4;z<28.4;z+=s)if(onPath(x+s/2,z+s/2)){const A=[x,.015,z],B=[x+s,.015,z],C2=[x+s,.015,z+s],E=[x,.015,z+s];b.tri(A,C2,B,k(x,z),k(x+s,z+s),k(x+s,z));b.tri(A,E,C2,k(x,z),k(x,z+s),k(x+s,z+s))}
+ mesh(b.geo(),new THREE.MeshBasicMaterial({vertexColors:true}),0,0,0)}
+function cobble(){const b=builder(),N=7,pt=(i,r,y)=>{const a=i/N*6.283;return[Math.cos(a)*r,y,Math.sin(a)*r]};
+ for(let i=0;i<N;i++){b.tri([0,.075,0],pt(i+1,.62,.062),pt(i,.62,.062),1.18,1,1);b.tri(pt(i,.62,.062),pt(i+1,.62,.062),pt(i+1,1,0),1,1,.55);b.tri(pt(i,.62,.062),pt(i+1,1,0),pt(i,1,0),1,.55,.55)}return b.geo()}
+const stones=[];
+const lay=(x,z,sx,sz,ry,c)=>stones.push([x,z,sx,sz,ry,c]);
+const STONE=[0x9d929c,0x87808f,0xab9c98,0x746e7d,0x93868b];
+const pick=()=>STONE[Math.random()*STONE.length|0];
+const loose=(x,z,ry)=>lay(x+rand(-.04,.04),z+rand(-.04,.04),rand(.19,.24),rand(.17,.22),ry+rand(-.5,.5),pick());
+// avenues: staggered rows
+for(const turn of[0,1])for(const end of[-1,1])for(let v=PLAZA,row=0;v<28.3;v+=.37,row++)for(let u=-HALF+.25+(row%2)*.2;u<HALF-.2;u+=.4){const x=turn?v*end:u,z=turn?u:v*end;if(!onRing(x,z,1.15))loose(x,z,turn*1.57)}
+// plaza: concentric circles with two pale bands
+for(let r=.2,i=0;r<PLAZA-.1;r+=.39,i++){const n=Math.max(1,Math.floor(6.283*r/.42)),band=i==7||i==18;for(let j=0;j<n;j++){const a=(j+i*.5)/n*6.283;lay(Math.cos(a)*r,Math.sin(a)*r,.22,.19,-a+rand(-.15,.15),band?0xe6cdb4:pick())}}
+// winding ring
+for(let o=-.9;o<=.9;o+=.36)for(let a=0;a<6.283;a+=.4/(ringR(a)+o)){const r=ringR(a)+o,x=Math.cos(a)*r,z=Math.sin(a)*r;if(Math.hypot(x,z)>PLAZA)loose(x,z,-a)}
+// pale kerbstones along every outer edge
+const kerb=(x,z,ry)=>lay(x,z,.27,.13,ry,0xd8c6b8);
+const open=(x,z)=>Math.hypot(x,z)>PLAZA+.1&&!onRing(x,z,1.15);
+for(let v=7.9;v<28.3;v+=.5)for(const s of[-1,1])for(const e of[-1,1]){const u=s*(HALF+.08);if(open(u,v*e))kerb(u,v*e,1.57);if(open(v*e,u))kerb(v*e,u,0)}
+for(let a=0;a<6.283;a+=.5/PLAZA){const x=Math.cos(a)*(PLAZA+.05),z=Math.sin(a)*(PLAZA+.05);if(Math.min(Math.abs(x),Math.abs(z))>HALF&&!onRing(x,z,1.15))kerb(x,z,-a-1.57)}
+for(const o of[-1.17,1.17])for(let a=0;a<6.283;a+=.5/(ringR(a)+o)){const r=ringR(a)+o,x=Math.cos(a)*r,z=Math.sin(a)*r;if(Math.min(Math.abs(x),Math.abs(z))>HALF&&Math.hypot(x,z)>PLAZA+.1)kerb(x,z,-a-1.57)}
+patches(cobble(),stones,([x,z,sx,sz,ry,c],d)=>{d.position.set(x,.02,z);d.scale.set(sx,rand(.8,1.15),sz);d.rotation.set(0,ry,0);return tint(c,x,.3,z,1.2)});
+for(let i=flowers.length;i--;)if(onPath(flowers[i][0],flowers[i][1],.3))flowers.splice(i,1);
+patches(plant(),flowers,([x,z,y],d)=>{d.position.set(x,0,z);d.scale.set(1,y,1);d.rotation.set(0,rand(0,6),0);return tint([0x4f9a45,0x3d8a4a,0x6aa84a][Math.random()*3|0],x,.3,z,1.1)});
+KINDS.forEach(([geo],k)=>patches(geo,flowers.filter(q=>q[4]===k),([x,z,y,c],d)=>{d.position.set(x,y,z);d.scale.setScalar(rand(.8,1.2));d.rotation.set(rand(-.3,.3),rand(0,6),rand(-.3,.3));return tint(c,x,y,z,1.3)}));
 
 // lamps
 const iron=mat(0x1b1b24,{metalness:.7,roughness:.4}),lit=new THREE.MeshBasicMaterial({color:0xffe3ab});
