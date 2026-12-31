@@ -26,7 +26,7 @@ const R=new THREE.WebGLRenderer({antialias:true});
 R.setPixelRatio(Math.min(devicePixelRatio,1.75));
 R.toneMapping=THREE.ACESFilmicToneMapping;R.outputEncoding=THREE.sRGBEncoding;
 document.body.prepend(R.domElement);
-const S=new THREE.Scene();S.background=new THREE.Color(0x01030a);S.fog=new THREE.FogExp2(0x01030a,.024);
+const S=new THREE.Scene();S.background=new THREE.Color(0x01030a);S.fog=new THREE.FogExp2(0x01030a,.019);
 const C=new THREE.PerspectiveCamera(58,1,.1,400);
 function size(){R.setSize(innerWidth,innerHeight);C.aspect=innerWidth/innerHeight;C.updateProjectionMatrix()}
 size();addEventListener('resize',size);
@@ -34,7 +34,7 @@ S.add(new THREE.HemisphereLight(0x1a2450,0x050403,.35));
 // every bulb: [x,y,z,strength,reach]. The still scenery has this light painted on once, which is cheap on phones
 const LAMPS=[],BULBS=[],SMALL=[];
 for(const d of[9,16,23])for(const s of[-3.5,3.5])for(const e of[-d,d])LAMPS.push([s,e],[e,s]);
-LAMPS.forEach(([x,z])=>BULBS.push([x,3.8,z,1.5,3.2]));
+LAMPS.forEach(([x,z])=>BULBS.push([x,3.8,z,1.8,3.2]));
 for(const d of[11,13.5,19,21,26])for(const s of[-3.7,3.7])for(const e of[-d,d])SMALL.push([s,e],[e,s]);
 SMALL.forEach(([x,z])=>BULBS.push([x,.9,z,.55,1.3]));
 for(let i=0;i<128;i++){const a=i/128*6.283;BULBS.push([Math.cos(a)*26,4.3,Math.sin(a)*26,.09,2.5])}
@@ -90,7 +90,7 @@ for(const side of[-1,1])for(const end of[-1,1])for(const turn of[0,1])for(let a=
 // one instanced mesh per patch of ground, so the phone skips what is off screen
 function patches(geo,list,place){const cells={};for(const q of list)(cells[Math.floor(q[0]/10)+'_'+Math.floor(q[1]/10)]||(cells[Math.floor(q[0]/10)+'_'+Math.floor(q[1]/10)]=[])).push(q);
  const m=new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide});
- for(const k in cells){const[i,j]=k.split('_').map(Number),g=geo.clone();g.boundingSphere=new THREE.Sphere(new THREE.Vector3(i*10+5,.5,j*10+5),8.5);
+ for(const k in cells){const[i,j]=k.split('_').map(Number),g=geo.clone();g.boundingSphere=new THREE.Sphere(new THREE.Vector3(i*10+5,2.5,j*10+5),11);
   const im=scatter(g,m,cells[k],place,false);im.frustumCulled=true}}
 const tint=(c,x,y,z,k)=>{const l=light(x,y,z);return new THREE.Color(c).convertSRGBToLinear().multiply(new THREE.Color(.12+l.r*k,.13+l.g*k,.2+l.b*k))};
 // cobbled walks: two straight avenues, a round plaza and a winding ring path
@@ -125,13 +125,24 @@ for(let i=flowers.length;i--;)if(onPath(flowers[i][0],flowers[i][1],.3))flowers.
 patches(plant(),flowers,([x,z,y],d)=>{d.position.set(x,0,z);d.scale.set(1,y,1);d.rotation.set(0,rand(0,6),0);return tint([0x4f9a45,0x3d8a4a,0x6aa84a][Math.random()*3|0],x,.3,z,1.1)});
 KINDS.forEach(([geo],k)=>patches(geo,flowers.filter(q=>q[4]===k),([x,z,y,c],d)=>{d.position.set(x,y,z);d.scale.setScalar(rand(.8,1.2));d.rotation.set(rand(-.3,.3),rand(0,6),rand(-.3,.3));return tint(c,x,y,z,1.3)}));
 
-// lamps
-const iron=mat(0x1b1b24,{metalness:.7,roughness:.4}),lit=new THREE.MeshBasicMaterial({color:0xffe3ab});
+// lamps: black lantern posts with tapered poles and four-sided glass
+const iron=mat(0x14151b,{metalness:.8,roughness:.28}),lit=new THREE.MeshBasicMaterial({color:0xfff0c8});
+const glass=new THREE.MeshBasicMaterial({color:0xffb553,transparent:true,opacity:.62,depthWrite:false});
 const pool=new THREE.PlaneGeometry(1,1);pool.rotateX(-Math.PI/2);
-const sheen=new THREE.MeshBasicMaterial({map:glowTex,color:0xff9a3c,transparent:true,opacity:.2,blending:THREE.AdditiveBlending,depthWrite:false});
-LAMPS.forEach(([x,z])=>{mesh(new THREE.CylinderGeometry(.07,.13,3.6,8),iron,x,1.8,z);mesh(new THREE.SphereGeometry(.24,12,8),lit,x,3.8,z);glow(x,3.8,z,2.4,0xffa640);
- const m=mesh(pool,sheen,x*.55,.1,z*.55);if(Math.abs(x)<4)m.position.set(x*.4,.1,z),m.scale.set(3.4,1,1.3);else m.position.set(x,.1,z*.4),m.scale.set(1.3,1,3.4)});
-SMALL.forEach(([x,z])=>{mesh(new THREE.CylinderGeometry(.02,.02,.9,5),iron,x,.45,z);glow(x,.95,z,.9,0xffbe62);glow(x,.95,z,.22,0xfff0cc)});
+const soft=(color,opacity,blending)=>new THREE.MeshBasicMaterial({map:glowTex,color,transparent:true,opacity,blending,depthWrite:false});
+const sheen=soft(0xff9a3c,.26,THREE.AdditiveBlending),shadow=soft(0x000000,.6,THREE.NormalBlending);
+function many(geo,m,list){const im=new THREE.InstancedMesh(geo,m,list.length);list.forEach(([x,y,z,q],i)=>{D.position.set(x,y,z);D.scale.set(1,1,1);if(q)D.quaternion.copy(q);else D.rotation.set(0,0,0);D.updateMatrix();im.setMatrixAt(i,D.matrix)});im.frustumCulled=false;S.add(im)}
+const cyl=(a,b,h,n)=>new THREE.CylinderGeometry(a,b,h,n),square=g=>g.rotateY(Math.PI/4);
+for(const[geo,y,m]of[[cyl(.17,.2,.1,12),.05,iron],[cyl(.1,.15,.55,12),.37,iron],[cyl(.06,.095,2.75,12),2.02,iron],[cyl(.1,.1,.06,12),.66,iron],[cyl(.11,.07,.12,12),3.44,iron],[square(cyl(.2,.13,.08,4)),3.53,iron],[square(cyl(.3,.18,.48,4)),3.81,glass],[cyl(.05,.07,.3,8),3.78,lit],[square(cyl(.4,.4,.05,4)),4.07,iron],[square(new THREE.ConeGeometry(.38,.22,4)),4.2,iron],[new THREE.SphereGeometry(.05,8,6),4.33,iron],[new THREE.ConeGeometry(.025,.14,6),4.42,iron]])many(geo,m,LAMPS.map(([x,z])=>[x,y,z]));
+{const bars=[],up=new THREE.Vector3(0,1,0);for(const[x,z]of LAMPS)for(let i=0;i<4;i++){const a=i*Math.PI/2,c=Math.cos(a),n=Math.sin(a),v=new THREE.Vector3(c*.12,.48,n*.12).normalize();bars.push([x+c*.24,3.81,z+n*.24,new THREE.Quaternion().setFromUnitVectors(up,v)])}many(cyl(.018,.018,.5,5),iron,bars)}
+LAMPS.forEach(([x,z])=>{glow(x,3.82,z,1.9,0xffa640);glow(x,3.82,z,.55,0xfff2d0);
+ const m=mesh(pool,sheen,x,.11,z);m.scale.set(3.6,1,3.6);mesh(pool,shadow,x,.105,z).scale.set(.8,1,.8)});
+// small frosted path lights
+for(const[geo,y,m]of[[cyl(.07,.09,.06,8),.03,iron],[cyl(.02,.02,.5,6),.3,iron],[cyl(.075,.065,.26,10),.67,lit],[cyl(.1,.1,.03,10),.815,iron]])many(geo,m,SMALL.map(([x,z])=>[x,y,z]));
+SMALL.forEach(([x,z])=>{glow(x,.68,z,.85,0xffbe62);mesh(pool,sheen,x,.115,z).scale.set(1.5,1,1.5)});
+// soft shadows for the couple, one cast away from each of the two nearest lamps
+const cast=[0,1,2,3].map(()=>mesh(pool,shadow,0,.12,0));
+function shadows(){[him,her].forEach((q,i)=>{const p=q.g.position;LAMPS.map(l=>[Math.hypot(p.x-l[0],p.z-l[1]),l]).sort((a,b)=>a[0]-b[0]).slice(0,2).forEach(([d,l],j)=>{const m=cast[i*2+j],len=.6+Math.min(d,7)*.28,a=Math.atan2(p.x-l[0],p.z-l[1]);m.position.set(p.x+Math.sin(a)*len*.3,.12+(i*2+j)*.001,p.z+Math.cos(a)*len*.3);m.rotation.y=a;m.scale.set(.75,1,len+.3)})})}
 // three real lights follow the couple to whichever lamps are nearest
 const near3=[0,1,2].map(()=>{const l=new THREE.PointLight(0xffa850,1.7,12,2);S.add(l);return l});
 
@@ -140,13 +151,16 @@ for(let i=0;i<16;i++){const a=i/16*6.283,b=(i+1)/16*6.283,A=new THREE.Vector3(Ma
  mesh(new THREE.CylinderGeometry(.08,.12,5,8),iron,A.x,2.5,A.z);
  for(let j=1;j<9;j++){const t=j/9,p=A.clone().lerp(B,t);glow(p.x,5-Math.sin(t*Math.PI)*1.1,p.z,.7,0xffd58a)}}
 
-// trees
-const trees=[];for(let i=0;i<70;i++){const a=rand(0,6.28),r=rand(32,52);trees.push([Math.cos(a)*r,Math.sin(a)*r,rand(2.2,4)])}
-scatter(new THREE.CylinderGeometry(.25,.4,4,7),flat(),trees,([x,z],d)=>{d.position.set(x,2,z);d.scale.setScalar(1);d.rotation.set(0,0,0);return 0x1a1210},true);
-scatter(new THREE.IcosahedronGeometry(1,1),flat(),trees,([x,z,s],d)=>{d.position.set(x,4+s*.6,z);d.scale.set(s,s*1.15,s);return [0x050c0b,0x07100d,0x040909][Math.random()*3|0]});
+// bulb swags between the avenue lamps, plus the wires that hold every string
+{const wire=[],BULB=[0xffd58a,0xffc0a0,0xffe9c4];
+ const swag=(A,B,n,y,sag,show)=>{let last;for(let j=0;j<=n;j++){const t=j/n,p=[A[0]+(B[0]-A[0])*t,y-Math.sin(t*Math.PI)*sag,A[1]+(B[1]-A[1])*t];if(last)wire.push(...last,...p);last=p;if(show&&j&&j<n){glow(p[0],p[1]-.08,p[2],.5,BULB[j%3]);glow(p[0],p[1]-.08,p[2],.14,0xffffff)}}};
+ for(const s of[-3.5,3.5])for(const e of[-1,1])for(const[u,v]of[[9,16],[16,23]]){swag([s,e*u],[s,e*v],12,3.45,.6,true);swag([e*u,s],[e*v,s],12,3.45,.6,true)}
+ for(let i=0;i<16;i++){const a=i/16*6.283,b=(i+1)/16*6.283;swag([Math.cos(a)*26,Math.sin(a)*26],[Math.cos(b)*26,Math.sin(b)*26],9,5,1.1,false)}
+ const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(wire,3));S.add(new THREE.LineSegments(g,new THREE.LineBasicMaterial({color:0x2a2430})))}
 
 // faint moon and stars
-mesh(new THREE.SphereGeometry(3,24,16),new THREE.MeshBasicMaterial({color:0x8f96b0,fog:false}),-55,75,-160);
+mesh(new THREE.SphereGeometry(4,24,16),new THREE.MeshBasicMaterial({color:0xfff6e0,fog:false}),-30,48,-160);
+{const h=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,color:0x8fa0e0,transparent:true,opacity:.45,depthWrite:false,fog:false}));h.position.set(-30,48,-159);h.scale.set(34,34,1);S.add(h)}
 const st=[];for(let i=0;i<900;i++){const a=rand(0,6.28),e=rand(.06,1.5);st.push(200*Math.cos(e)*Math.cos(a),200*Math.sin(e),200*Math.cos(e)*Math.sin(a))}
 const sg=new THREE.BufferGeometry();sg.setAttribute('position',new THREE.Float32BufferAttribute(st,3));
 S.add(new THREE.Points(sg,new THREE.PointsMaterial({size:1.2,color:0x7f8ab8,sizeAttenuation:false,fog:false})));
@@ -186,6 +200,46 @@ PHOTOS.forEach((ph,i)=>{
  frames.push({x,z,text:ph.text});
 });
 scatter(bloom,petal(),border,([x,y,z,ry,c],d)=>{d.position.set(x,y,z);d.rotation.set(Math.PI/2,0,-ry,'YXZ');d.rotation.set(Math.PI/2,ry,0,'YXZ');d.scale.setScalar(rand(.8,1.3));return c},true);
+
+// greenery: every bush and tree crown is a cluster of separate leaves
+function clump(){const b=builder();for(let i=0;i<110;i++){const y=1-2*(i+.5)/110,r=Math.sqrt(1-y*y),a=i*2.4,k=rand(.8,1.08),x=Math.cos(a)*r*k,z=Math.sin(a)*r*k,h=y*k,q=.45+(y+1)*.4;
+ b.tri([x-.17,h,z],[x+rand(-.08,.08),h+.2,z+rand(-.08,.08)],[x+.14,h-.05,z+.1],q,q*1.25,q*.8)}return b.geo()}
+const leaf=clump(),GREEN=[0x3f7d3a,0x2f6b45,0x5c8c34,0x27573a];
+const bushes=[],trunks=[],crowns=[],blooms=[],vines=[];
+const clear=(x,z,w)=>!onPath(x,z,w)&&frames.every(q=>Math.hypot(x-q.x,z-q.z)>w+1.8);
+const bush=(x,z,s,y)=>bushes.push([x,z,s,y===undefined?s*.6:y]);
+for(const side of[-1,1])for(const end of[-1,1])for(const turn of[0,1])for(let c=8;c<27.5;c+=.75){const u=side*(5.75+rand(-.2,.3)),v=end*(c+rand(-.2,.2)),x=turn?v:u,z=turn?u:v;if(clear(x,z,.4))bush(x,z,rand(.45,.8))}
+for(let i=0;i<260;i++){const a=i/260*6.283,r=rand(28.6,31.5),x=Math.cos(a)*r,z=Math.sin(a)*r;bush(x,z,rand(.8,1.5))}
+for(let i=0;i<500;i++){const x=rand(-27,27),z=rand(-27,27);if(clear(x,z,1)&&Math.min(Math.abs(x),Math.abs(z))>6)bush(x,z,rand(.3,.75))}
+function tree(x,z,h,warm){trunks.push([x,z,h]);for(const[dx,dy,dz,k]of[[0,1,0,1.35],[.9,.2,.3,1],[-.8,.35,-.4,1.05],[.1,.1,-.9,.9],[-.2,.55,.8,.9]])crowns.push([x+dx*h*.4,z+dz*h*.4,h+dy*h*.45,k*h*.5,warm])}
+for(let i=0;i<85;i++){const a=i/85*6.283+rand(-.05,.05),r=rand(33,46);tree(Math.cos(a)*r,Math.sin(a)*r,rand(2.6,4.4),false)}
+for(const[u,v]of[[24.5,24.5],[26,14],[14,26],[16.5,22],[22,16.5],[8,27]])for(const s of[-1,1])for(const e of[-1,1])tree(u*s,v*e,rand(2.3,3),true);
+
+// rose arches over the four avenues
+const posts=[];
+for(const d of[10.2,19.8])for(const e of[-1,1])for(const turn of[0,1]){const at=(u,y,w)=>turn?[e*d+w,y,u]:[u,y,e*d+w];
+ for(const u of[-2.65,2.65]){const[x,y,z]=at(u,.8,0);posts.push([x,y,z])}
+ for(let i=0;i<190;i++){const t=i/189,len=t*11.33;let u,y;if(len<1.5){u=-2.65;y=len}else if(len>9.83){u=2.65;y=11.33-len}else{const a=(len-1.5)/8.33*Math.PI;u=-Math.cos(a)*2.65;y=1.5+Math.sin(a)*2.65}
+  const[x,h,z]=at(u+rand(-.2,.2),y+rand(-.18,.18),rand(-.28,.28));blooms.push([x,z,h,[0xe4123f,0xff5c8a,0xfff0ec,0xff9ab5][Math.random()*4|0]]);if(!(i%3))vines.push([x,z,.24,h])}}
+many(cyl(.07,.09,1.6,8),iron,posts);
+
+// white garden pavilions with rose garlands
+const white=[],roofs=[],floors=[];
+for(const s of[-1,1])for(const e of[-1,1]){const x=s*20.5,z=e*20.5;floors.push([x,.12,z]);roofs.push([x,3.5,z]);
+ for(let i=0;i<6;i++){const a=i*1.047;white.push([x+Math.cos(a)*1.9,1.5,z+Math.sin(a)*1.9])}
+ for(let i=0;i<150;i++){const a=i/150*6.283,h=2.85-Math.abs(Math.sin(a*3))*.35+rand(-.1,.1),px=x+Math.cos(a)*2,pz=z+Math.sin(a)*2;blooms.push([px,pz,h,i%3?0xff86a8:0xfff4f0]);if(!(i%4))vines.push([px,pz,.22,h])}
+ glow(x,2.5,z,3,0xffb060);glow(x,2.55,z,.5,0xfff0cc);mesh(pool,sheen,x,.3,z).scale.set(6,1,6)}
+const ivory=new THREE.MeshBasicMaterial({color:0x9a8a80});
+many(cyl(.09,.11,2.9,10),ivory,white);many(new THREE.ConeGeometry(2.4,1.2,6),mat(0x6a2740,{emissive:0x1c0812}),roofs);many(cyl(2.3,2.4,.22,6),ivory,floors);
+
+const green=(x,y,z,k)=>tint(GREEN[Math.random()*4|0],x,y,z,k);
+patches(leaf,bushes.concat(vines),([x,z,s,y],d)=>{d.position.set(x,y,z);d.scale.set(s,s*.85,s);d.rotation.set(0,rand(0,6),0);return green(x,y,z,1.5)});
+patches(leaf,crowns,([x,z,y,s,warm],d)=>{d.position.set(x,y,z);d.scale.set(s,s*.85,s);d.rotation.set(rand(-.2,.2),rand(0,6),0);const c=green(x,y,z,1);return warm?c.add(new THREE.Color(0x1c1402)):c});
+scatter(cyl(.14,.3,1,7),flat(),trunks,([x,z,h],d)=>{d.position.set(x,h/2,z);d.scale.set(1,h,1);d.rotation.set(0,0,0);return 0x2a1a12},false);
+patches(KINDS[0][0],blooms,([x,z,y,c],d)=>{d.position.set(x,y,z);d.scale.setScalar(rand(.9,1.35));d.rotation.set(rand(-1.2,1.2),rand(0,6),rand(-1.2,1.2));return tint(c,x,y,z,1.5)});
+// tiny lights twinkling far off among the trees
+for(let i=0;i<160;i++){const a=rand(0,6.28),r=rand(31,40);glow(Math.cos(a)*r,rand(.5,5),Math.sin(a)*r,.35,0xffd58a)}
+
 const cap=document.createElement('div');cap.style.cssText="position:fixed;left:16px;right:16px;bottom:calc(150px + env(safe-area-inset-bottom,0px));text-align:center;color:#fff3e6;font:italic 500 26px 'Cormorant Garamond',serif;text-shadow:0 2px 10px #000;pointer-events:none";document.body.appendChild(cap);
 
 // the couple
@@ -224,6 +278,8 @@ const turn=(o,k,v,f)=>o[k]+=Math.atan2(Math.sin(v-o[k]),Math.cos(v-o[k]))*f;
 // keep out of lamps, flower beds and frames
 const solid=[...LAMPS.map(([x,z])=>[x,z,.55]),...frames.map(q=>[q.x,q.z,1.6])];
 for(const x of[-12,12])for(const z of[-12,12])solid.push([x,z,3]);
+for(const[x,,z]of posts)solid.push([x,z,.35]);
+for(const[x,,z]of white)solid.push([x,z,.4]);
 function animate(dt,ix,iz){
  T+=dt;const f=Math.min(1,dt*7),a=him.g.position,b=her.g.position,ax0=a.x,az0=a.z,bx0=b.x,bz0=b.z;
  const kneel=act==='Propose',dance=act==='Dance',hug=act==='Hug';
@@ -310,7 +366,7 @@ const clock=new THREE.Clock(),look=new THREE.Vector3(0,1.3,18),want=new THREE.Ve
  const s=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0)+joy.x;
  let ix=-Math.sin(yaw)*f+Math.cos(yaw)*s,iz=-Math.cos(yaw)*f-Math.sin(yaw)*s;const l=Math.max(1,Math.hypot(ix,iz));ix/=l;iz/=l;
  if(act&&!party&&Math.hypot(ix,iz)>.2)stop();
- animate(dt,ix,iz);show(dt);drift(dt,time,M);
+ animate(dt,ix,iz);shadows();show(dt);drift(dt,time,M);
  lookY+=((party?3.6:1.25)-lookY)*dt*2;look.lerp(want.set(M.x,lookY,M.z),Math.min(1,dt*5));
  const dist=(party?9:act?4.8:6)*(C.aspect<1?1.2:1);
  C.position.set(look.x+Math.sin(yaw)*Math.cos(pitch)*dist,(party?1.6:1.4)+Math.sin(pitch)*dist,look.z+Math.cos(yaw)*Math.cos(pitch)*dist);C.lookAt(look);
